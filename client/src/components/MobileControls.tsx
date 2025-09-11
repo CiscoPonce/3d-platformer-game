@@ -13,11 +13,13 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
   const [jumpPressed, setJumpPressed] = useState(false);
   const [pressedUntil, setPressedUntil] = useState(0);
   const crawlTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const playerStateRef = useRef(playerState);
   
-  const MIN_SWIPE_DISTANCE = 50;
-  const MAX_HORIZONTAL_DISTANCE = 100;
+  const MIN_SWIPE_DISTANCE = 30; // Reduced for easier swipe detection
+  const MAX_HORIZONTAL_DISTANCE = 120; // Allow more horizontal movement
+  const TAP_MAX_DISTANCE = 15; // Maximum movement for a tap
+  const TAP_MAX_DURATION = 200; // Maximum duration for a tap (ms)
 
   // Keep playerStateRef in sync with current playerState
   playerStateRef.current = playerState;
@@ -90,20 +92,19 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
   // Swipe detection for when controlMode includes 'swipe'
   const handlePointerStart = (e: PointerEvent) => {
     if (gameState !== 'playing' || (controlMode !== 'swipe' && controlMode !== 'both')) return;
-    if (e.pointerType !== 'touch') return;
     
     // Ignore touches that start on buttons or during button press window
     if (isTouchOnButton(e.target as Element) || Date.now() < pressedUntil) return;
     
     touchStartRef.current = {
       x: e.clientX,
-      y: e.clientY
+      y: e.clientY,
+      time: Date.now()
     };
   };
   
   const handlePointerEnd = (e: PointerEvent) => {
     if (gameState !== 'playing' || !touchStartRef.current || (controlMode !== 'swipe' && controlMode !== 'both')) return;
-    if (e.pointerType !== 'touch') return;
     
     // Ignore touches that end on buttons or during button press window
     if (isTouchOnButton(e.target as Element) || Date.now() < pressedUntil) {
@@ -113,26 +114,23 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
     
     const deltaX = e.clientX - touchStartRef.current.x;
     const deltaY = e.clientY - touchStartRef.current.y;
+    const duration = Date.now() - touchStartRef.current.time;
+    const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
     
-    // Check if it's a vertical swipe (not too much horizontal movement)
-    if (Math.abs(deltaX) > MAX_HORIZONTAL_DISTANCE) {
-      touchStartRef.current = null;
-      return;
-    }
-    
-    // Check if swipe distance is enough
-    if (Math.abs(deltaY) < MIN_SWIPE_DISTANCE) {
-      touchStartRef.current = null;
-      return;
-    }
-    
-    // Determine swipe direction and perform action
-    if (deltaY < 0 && playerStateRef.current === 'running') {
-      // Swipe up - jump
+    // Check if it's a tap (short duration, small movement) - trigger jump
+    if (duration <= TAP_MAX_DURATION && distance <= TAP_MAX_DISTANCE && playerStateRef.current === 'running') {
       handleJumpStart();
-    } else if (deltaY > 0 && playerStateRef.current === 'running') {
-      // Swipe down - start crawling
-      handleCrawlStart();
+    }
+    // Check if it's a vertical swipe
+    else if (Math.abs(deltaX) <= MAX_HORIZONTAL_DISTANCE && Math.abs(deltaY) >= MIN_SWIPE_DISTANCE) {
+      // Determine swipe direction and perform action
+      if (deltaY < 0 && playerStateRef.current === 'running') {
+        // Swipe up - jump
+        handleJumpStart();
+      } else if (deltaY > 0 && playerStateRef.current === 'running') {
+        // Swipe down - start crawling
+        handleCrawlStart();
+      }
     }
     
     touchStartRef.current = null;
@@ -146,8 +144,8 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
     window.addEventListener('pointerup', handlePointerEnd, { passive: true, capture: true });
 
     return () => {
-      window.removeEventListener('pointerdown', handlePointerStart);
-      window.removeEventListener('pointerup', handlePointerEnd);
+      window.removeEventListener('pointerdown', handlePointerStart, { capture: true });
+      window.removeEventListener('pointerup', handlePointerEnd, { capture: true });
     };
   }, [gameState, controlMode, deviceProfile.isTouch]);
 
@@ -220,19 +218,19 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
             }}
             onPointerDown={(e) => {
               e.preventDefault();
-              if (e.pointerType === 'touch') handleJumpStart();
+              handleJumpStart();
             }}
             onPointerUp={(e) => {
               e.preventDefault();
-              if (e.pointerType === 'touch') handleJumpEnd();
+              handleJumpEnd();
             }}
             onPointerCancel={(e) => {
               e.preventDefault();
-              if (e.pointerType === 'touch') handleJumpEnd();
+              handleJumpEnd();
             }}
             onPointerLeave={(e) => {
               e.preventDefault();
-              if (e.pointerType === 'touch') handleJumpEnd();
+              handleJumpEnd();
             }}
           >
             ↑<br />JUMP
@@ -248,19 +246,19 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
             }}
             onPointerDown={(e) => {
               e.preventDefault();
-              if (e.pointerType === 'touch') handleCrawlStart();
+              handleCrawlStart();
             }}
             onPointerUp={(e) => {
               e.preventDefault();
-              if (e.pointerType === 'touch') handleCrawlEnd();
+              handleCrawlEnd();
             }}
             onPointerCancel={(e) => {
               e.preventDefault();
-              if (e.pointerType === 'touch') handleCrawlEnd();
+              handleCrawlEnd();
             }}
             onPointerLeave={(e) => {
               e.preventDefault();
-              if (e.pointerType === 'touch') handleCrawlEnd();
+              handleCrawlEnd();
             }}
           >
             ↓<br />CRAWL
@@ -283,9 +281,7 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
           }}
           onPointerDown={(e) => {
             e.preventDefault();
-            if (e.pointerType === 'touch') {
-              setSettings(prev => ({ ...prev, showSettings: !prev.showSettings }));
-            }
+            setSettings(prev => ({ ...prev, showSettings: !prev.showSettings }));
           }}
         >
           ⚙️
