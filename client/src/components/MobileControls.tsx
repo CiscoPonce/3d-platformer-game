@@ -35,7 +35,7 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
       jump();
       if (settings.haptics && navigator.vibrate) {
         // Guard for iOS Safari compatibility
-        const idle = (cb: () => void) => window.requestIdleCallback ? requestIdleCallback(cb) : setTimeout(cb, 0);
+        const idle = (cb: () => void) => typeof window.requestIdleCallback !== 'undefined' ? requestIdleCallback(cb) : setTimeout(cb, 0);
         idle(() => navigator.vibrate(20)); // Shorter, non-blocking vibration
       }
     }
@@ -51,7 +51,7 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
       crawl();
       if (settings.haptics && navigator.vibrate) {
         // Guard for iOS Safari compatibility
-        const idle = (cb: () => void) => window.requestIdleCallback ? requestIdleCallback(cb) : setTimeout(cb, 0);
+        const idle = (cb: () => void) => typeof window.requestIdleCallback !== 'undefined' ? requestIdleCallback(cb) : setTimeout(cb, 0);
         idle(() => navigator.vibrate(20)); // Shorter, non-blocking vibration
       }
       
