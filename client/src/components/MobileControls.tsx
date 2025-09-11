@@ -10,6 +10,8 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
   const { gameState, playerState, jump, crawl, stopCrawl } = useGame();
   const deviceProfile = useDeviceProfile();
   const [settings, setSettings] = useState({ haptics: true, showSettings: false });
+  const [jumpPressed, setJumpPressed] = useState(false);
+  const [pressedUntil, setPressedUntil] = useState(0);
   const crawlTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const playerStateRef = useRef(playerState);
@@ -26,20 +28,31 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
   const buttonSize = deviceProfile.deviceType === 'phone' ? '64px' : '80px';
   const buttonGap = deviceProfile.deviceType === 'phone' ? '16px' : '20px';
 
-  const handleJump = () => {
+  const handleJumpStart = () => {
     if (gameState === 'playing' && playerState === 'running') {
+      setJumpPressed(true);
+      setPressedUntil(Date.now() + 100); // Prevent swipe conflicts for 100ms
       jump();
       if (settings.haptics && navigator.vibrate) {
-        navigator.vibrate(50); // Short vibration for jump
+        // Guard for iOS Safari compatibility
+        const idle = (cb: () => void) => window.requestIdleCallback ? requestIdleCallback(cb) : setTimeout(cb, 0);
+        idle(() => navigator.vibrate(20)); // Shorter, non-blocking vibration
       }
     }
   };
 
+  const handleJumpEnd = () => {
+    setJumpPressed(false);
+  };
+
   const handleCrawlStart = () => {
     if (gameState === 'playing' && playerState === 'running') {
+      setPressedUntil(Date.now() + 100); // Prevent swipe conflicts for 100ms
       crawl();
       if (settings.haptics && navigator.vibrate) {
-        navigator.vibrate(100); // Longer vibration for crawl
+        // Guard for iOS Safari compatibility
+        const idle = (cb: () => void) => window.requestIdleCallback ? requestIdleCallback(cb) : setTimeout(cb, 0);
+        idle(() => navigator.vibrate(20)); // Shorter, non-blocking vibration
       }
       
       // Auto-stop crawling after 1.5 seconds if not manually stopped
@@ -75,31 +88,31 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
   };
 
   // Swipe detection for when controlMode includes 'swipe'
-  const handleTouchStart = (e: TouchEvent) => {
+  const handlePointerStart = (e: PointerEvent) => {
     if (gameState !== 'playing' || (controlMode !== 'swipe' && controlMode !== 'both')) return;
+    if (e.pointerType !== 'touch') return;
     
-    // Ignore touches that start on buttons
-    if (isTouchOnButton(e.target as Element)) return;
+    // Ignore touches that start on buttons or during button press window
+    if (isTouchOnButton(e.target as Element) || Date.now() < pressedUntil) return;
     
-    const touch = e.touches[0];
     touchStartRef.current = {
-      x: touch.clientX,
-      y: touch.clientY
+      x: e.clientX,
+      y: e.clientY
     };
   };
   
-  const handleTouchEnd = (e: TouchEvent) => {
+  const handlePointerEnd = (e: PointerEvent) => {
     if (gameState !== 'playing' || !touchStartRef.current || (controlMode !== 'swipe' && controlMode !== 'both')) return;
+    if (e.pointerType !== 'touch') return;
     
-    // Ignore touches that end on buttons
-    if (isTouchOnButton(e.target as Element)) {
+    // Ignore touches that end on buttons or during button press window
+    if (isTouchOnButton(e.target as Element) || Date.now() < pressedUntil) {
       touchStartRef.current = null;
       return;
     }
     
-    const touch = e.changedTouches[0];
-    const deltaX = touch.clientX - touchStartRef.current.x;
-    const deltaY = touch.clientY - touchStartRef.current.y;
+    const deltaX = e.clientX - touchStartRef.current.x;
+    const deltaY = e.clientY - touchStartRef.current.y;
     
     // Check if it's a vertical swipe (not too much horizontal movement)
     if (Math.abs(deltaX) > MAX_HORIZONTAL_DISTANCE) {
@@ -116,7 +129,7 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
     // Determine swipe direction and perform action
     if (deltaY < 0 && playerStateRef.current === 'running') {
       // Swipe up - jump
-      handleJump();
+      handleJumpStart();
     } else if (deltaY > 0 && playerStateRef.current === 'running') {
       // Swipe down - start crawling
       handleCrawlStart();
@@ -125,16 +138,16 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
     touchStartRef.current = null;
   };
 
-  // Setup window-level touch event listeners for swipe detection
+  // Setup window-level pointer event listeners for swipe detection
   useEffect(() => {
     if (!deviceProfile.isTouch || (controlMode !== 'swipe' && controlMode !== 'both')) return;
 
-    window.addEventListener('touchstart', handleTouchStart, { passive: true });
-    window.addEventListener('touchend', handleTouchEnd, { passive: true });
+    window.addEventListener('pointerdown', handlePointerStart, { passive: true, capture: true });
+    window.addEventListener('pointerup', handlePointerEnd, { passive: true, capture: true });
 
     return () => {
-      window.removeEventListener('touchstart', handleTouchStart);
-      window.removeEventListener('touchend', handleTouchEnd);
+      window.removeEventListener('pointerdown', handlePointerStart);
+      window.removeEventListener('pointerup', handlePointerEnd);
     };
   }, [gameState, controlMode, deviceProfile.isTouch]);
 
@@ -179,7 +192,10 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
     justifyContent: 'center',
     userSelect: 'none',
     cursor: 'pointer',
-    transition: 'all 0.1s ease',
+    transition: 'transform 80ms ease, background-color 80ms ease, border-color 80ms ease',
+    willChange: 'transform',
+    touchAction: 'manipulation',
+    pointerEvents: 'auto',
     ...(deviceProfile.deviceType !== 'phone' && { backdropFilter: 'blur(10px)' }),
   };
 
@@ -200,15 +216,23 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
               ...buttonBaseStyle,
               bottom: buttonGap,
               right: buttonGap,
-              pointerEvents: 'auto',
+              ...(jumpPressed && activeButtonStyle),
             }}
-            onTouchStart={(e) => {
+            onPointerDown={(e) => {
               e.preventDefault();
-              handleJump();
+              if (e.pointerType === 'touch') handleJumpStart();
             }}
-            onMouseDown={(e) => {
+            onPointerUp={(e) => {
               e.preventDefault();
-              handleJump();
+              if (e.pointerType === 'touch') handleJumpEnd();
+            }}
+            onPointerCancel={(e) => {
+              e.preventDefault();
+              if (e.pointerType === 'touch') handleJumpEnd();
+            }}
+            onPointerLeave={(e) => {
+              e.preventDefault();
+              if (e.pointerType === 'touch') handleJumpEnd();
             }}
           >
             ↑<br />JUMP
@@ -220,28 +244,23 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
               ...buttonBaseStyle,
               bottom: buttonGap,
               left: buttonGap,
-              pointerEvents: 'auto',
               ...(playerState === 'crawling' && activeButtonStyle),
             }}
-            onTouchStart={(e) => {
+            onPointerDown={(e) => {
               e.preventDefault();
-              handleCrawlStart();
+              if (e.pointerType === 'touch') handleCrawlStart();
             }}
-            onTouchEnd={(e) => {
+            onPointerUp={(e) => {
               e.preventDefault();
-              handleCrawlEnd();
+              if (e.pointerType === 'touch') handleCrawlEnd();
             }}
-            onMouseDown={(e) => {
+            onPointerCancel={(e) => {
               e.preventDefault();
-              handleCrawlStart();
+              if (e.pointerType === 'touch') handleCrawlEnd();
             }}
-            onMouseUp={(e) => {
+            onPointerLeave={(e) => {
               e.preventDefault();
-              handleCrawlEnd();
-            }}
-            onMouseLeave={(e) => {
-              e.preventDefault();
-              handleCrawlEnd();
+              if (e.pointerType === 'touch') handleCrawlEnd();
             }}
           >
             ↓<br />CRAWL
@@ -262,13 +281,11 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
             fontSize: '12px',
             pointerEvents: 'auto',
           }}
-          onTouchStart={(e) => {
+          onPointerDown={(e) => {
             e.preventDefault();
-            setSettings(prev => ({ ...prev, showSettings: !prev.showSettings }));
-          }}
-          onMouseDown={(e) => {
-            e.preventDefault();
-            setSettings(prev => ({ ...prev, showSettings: !prev.showSettings }));
+            if (e.pointerType === 'touch') {
+              setSettings(prev => ({ ...prev, showSettings: !prev.showSettings }));
+            }
           }}
         >
           ⚙️
