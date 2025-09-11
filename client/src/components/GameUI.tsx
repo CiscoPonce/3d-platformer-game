@@ -59,44 +59,85 @@ export default function GameUI() {
           textAlign: 'center',
           color: 'white',
           fontFamily: 'Inter, sans-serif',
-          pointerEvents: 'auto'
+          pointerEvents: 'auto',
+          maxWidth: '90vw',
+          maxHeight: '90vh',
+          overflow: 'auto',
+          padding: '10px'
         }}>
           <h1 style={{
-            fontSize: '48px',
+            fontSize: deviceProfile.deviceType === 'phone' ? '36px' : '48px',
             marginBottom: '20px',
             background: 'rgba(0, 0, 0, 0.8)',
             padding: '20px',
-            borderRadius: '12px'
+            borderRadius: '12px',
+            lineHeight: '1.2'
           }}>
-            Arch Underrails
+            🚇 Arch Underrails
           </h1>
           <p style={{
-            fontSize: '18px',
-            marginBottom: '30px',
+            fontSize: deviceProfile.deviceType === 'phone' ? '16px' : '18px',
+            marginBottom: '20px',
             background: 'rgba(0, 0, 0, 0.7)',
             padding: '15px',
-            borderRadius: '8px'
+            borderRadius: '8px',
+            lineHeight: '1.4'
           }}>
-            {deviceProfile.isTouch 
-              ? 'Swipe up to jump over holes, swipe down to crawl under tunnels!' 
-              : 'Use W/Up/Space to jump over holes, S/Down to crawl under tunnels!'
-            }<br />
-            Red obstacles = holes (jump!), Purple obstacles = tunnels (crawl!)
+            <strong>3D Endless Runner Game</strong><br />
+            Navigate through the underground tunnels and avoid obstacles!
           </p>
+          <div style={{
+            fontSize: deviceProfile.deviceType === 'phone' ? '14px' : '16px',
+            marginBottom: '25px',
+            background: 'rgba(0, 0, 0, 0.7)',
+            padding: '15px',
+            borderRadius: '8px',
+            textAlign: 'left',
+            maxWidth: '400px',
+            margin: '0 auto 25px'
+          }}>
+            <strong>🎮 Controls:</strong><br />
+            {deviceProfile.isTouch ? (
+              <>
+                • <strong>Swipe UP</strong> or <strong>Jump Button</strong> - Jump over red holes<br />
+                • <strong>Swipe DOWN</strong> or <strong>Crawl Button</strong> - Crawl under purple tunnels<br />
+                • <strong>Settings ⚙️</strong> - Toggle haptic feedback and control modes
+              </>
+            ) : (
+              <>
+                • <strong>W / Up Arrow / Space</strong> - Jump over red holes<br />
+                • <strong>S / Down Arrow</strong> - Crawl under purple tunnels
+              </>
+            )}<br /><br />
+            <strong>🎯 Goal:</strong> Survive as long as possible and collect items!
+          </div>
           <button
             onClick={start}
             style={{
-              fontSize: '24px',
-              padding: '15px 30px',
+              fontSize: deviceProfile.deviceType === 'phone' ? '20px' : '24px',
+              padding: deviceProfile.deviceType === 'phone' ? '12px 24px' : '15px 30px',
               backgroundColor: '#3742fa',
               color: 'white',
               border: 'none',
               borderRadius: '8px',
               cursor: 'pointer',
-              fontFamily: 'Inter, sans-serif'
+              fontFamily: 'Inter, sans-serif',
+              fontWeight: 'bold',
+              boxShadow: '0 4px 12px rgba(55, 66, 250, 0.3)',
+              transition: 'all 0.2s ease',
+              minHeight: '50px',
+              minWidth: '140px'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.backgroundColor = '#2f36e8';
+              e.currentTarget.style.transform = 'translateY(-2px)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.backgroundColor = '#3742fa';
+              e.currentTarget.style.transform = 'translateY(0)';
             }}
           >
-            Start Game
+            🚀 Start Game
           </button>
         </div>
       )}
