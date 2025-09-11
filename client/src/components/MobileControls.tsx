@@ -1,0 +1,255 @@
+import { useEffect, useRef, useState } from 'react';
+import { useGame } from '../lib/stores/useGame';
+import { useDeviceProfile } from '../hooks/use-device-profile';
+
+interface MobileControlsProps {
+  controlMode?: 'buttons' | 'swipe' | 'both';
+}
+
+export default function MobileControls({ controlMode = 'both' }: MobileControlsProps) {
+  const { gameState, playerState, jump, crawl, stopCrawl } = useGame();
+  const deviceProfile = useDeviceProfile();
+  const [settings, setSettings] = useState({ haptics: true, showSettings: false });
+  const crawlTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const isCrawlingRef = useRef(false);
+
+  // Don't render on desktop unless touch is available
+  if (!deviceProfile.isTouch) return null;
+
+  const buttonSize = deviceProfile.deviceType === 'phone' ? '64px' : '80px';
+  const buttonGap = deviceProfile.deviceType === 'phone' ? '16px' : '20px';
+
+  const handleJump = () => {
+    if (gameState === 'playing' && playerState === 'running') {
+      jump();
+      if (settings.haptics && navigator.vibrate) {
+        navigator.vibrate(50); // Short vibration for jump
+      }
+    }
+  };
+
+  const handleCrawlStart = () => {
+    if (gameState === 'playing' && playerState === 'running') {
+      crawl();
+      isCrawlingRef.current = true;
+      if (settings.haptics && navigator.vibrate) {
+        navigator.vibrate(100); // Longer vibration for crawl
+      }
+      
+      // Auto-stop crawling after 1.5 seconds if not manually stopped
+      if (crawlTimeoutRef.current) {
+        clearTimeout(crawlTimeoutRef.current);
+      }
+      crawlTimeoutRef.current = setTimeout(() => {
+        if (isCrawlingRef.current) {
+          stopCrawl();
+          isCrawlingRef.current = false;
+        }
+      }, 1500);
+    }
+  };
+
+  const handleCrawlEnd = () => {
+    if (isCrawlingRef.current) {
+      stopCrawl();
+      isCrawlingRef.current = false;
+      if (crawlTimeoutRef.current) {
+        clearTimeout(crawlTimeoutRef.current);
+      }
+    }
+  };
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (crawlTimeoutRef.current) {
+        clearTimeout(crawlTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const containerStyle: React.CSSProperties = {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+    pointerEvents: gameState === 'playing' ? 'auto' : 'none',
+    zIndex: 75,
+    touchAction: 'none',
+    ...(deviceProfile.safeAreaSupport && {
+      paddingBottom: 'env(safe-area-inset-bottom)',
+      paddingLeft: 'env(safe-area-inset-left)',
+      paddingRight: 'env(safe-area-inset-right)',
+    }),
+  };
+
+  const buttonBaseStyle: React.CSSProperties = {
+    position: 'absolute',
+    width: buttonSize,
+    height: buttonSize,
+    borderRadius: '50%',
+    border: '2px solid rgba(255, 255, 255, 0.3)',
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    color: 'white',
+    fontSize: deviceProfile.deviceType === 'phone' ? '14px' : '16px',
+    fontWeight: 'bold',
+    fontFamily: 'Inter, sans-serif',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    userSelect: 'none',
+    cursor: 'pointer',
+    transition: 'all 0.1s ease',
+    backdropFilter: 'blur(10px)',
+  };
+
+  const activeButtonStyle: React.CSSProperties = {
+    backgroundColor: 'rgba(55, 66, 250, 0.8)',
+    borderColor: 'rgba(255, 255, 255, 0.6)',
+    transform: 'scale(0.95)',
+  };
+
+  return (
+    <div style={containerStyle}>
+      {/* Show buttons if mode includes buttons */}
+      {(controlMode === 'buttons' || controlMode === 'both') && gameState === 'playing' && (
+        <>
+          {/* Jump Button (Bottom Right) */}
+          <button
+            style={{
+              ...buttonBaseStyle,
+              bottom: buttonGap,
+              right: buttonGap,
+            }}
+            onTouchStart={(e) => {
+              e.preventDefault();
+              handleJump();
+            }}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              handleJump();
+            }}
+          >
+            ↑<br />JUMP
+          </button>
+
+          {/* Crawl Button (Bottom Left) */}
+          <button
+            style={{
+              ...buttonBaseStyle,
+              bottom: buttonGap,
+              left: buttonGap,
+              ...(isCrawlingRef.current && activeButtonStyle),
+            }}
+            onTouchStart={(e) => {
+              e.preventDefault();
+              handleCrawlStart();
+            }}
+            onTouchEnd={(e) => {
+              e.preventDefault();
+              handleCrawlEnd();
+            }}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              handleCrawlStart();
+            }}
+            onMouseUp={(e) => {
+              e.preventDefault();
+              handleCrawlEnd();
+            }}
+            onMouseLeave={(e) => {
+              e.preventDefault();
+              handleCrawlEnd();
+            }}
+          >
+            ↓<br />CRAWL
+          </button>
+
+        </>
+      )}
+
+      {/* Settings Toggle (Top Right) */}
+      {gameState === 'playing' && (
+        <button
+          style={{
+            ...buttonBaseStyle,
+            top: buttonGap,
+            right: buttonGap,
+            width: '48px',
+            height: '48px',
+            fontSize: '12px',
+          }}
+          onTouchStart={(e) => {
+            e.preventDefault();
+            setSettings(prev => ({ ...prev, showSettings: !prev.showSettings }));
+          }}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            setSettings(prev => ({ ...prev, showSettings: !prev.showSettings }));
+          }}
+        >
+          ⚙️
+        </button>
+      )}
+
+      {/* Settings Panel */}
+      {settings.showSettings && gameState === 'playing' && (
+        <div
+          style={{
+            position: 'absolute',
+            top: '80px',
+            right: buttonGap,
+            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+            color: 'white',
+            padding: '15px',
+            borderRadius: '8px',
+            fontSize: '14px',
+            fontFamily: 'Inter, sans-serif',
+            backdropFilter: 'blur(10px)',
+            border: '1px solid rgba(255, 255, 255, 0.2)',
+          }}
+        >
+          <div style={{ marginBottom: '10px' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <input
+                type="checkbox"
+                checked={settings.haptics}
+                onChange={(e) => setSettings(prev => ({ ...prev, haptics: e.target.checked }))}
+              />
+              Haptic Feedback
+            </label>
+          </div>
+          <div style={{ fontSize: '12px', color: 'rgba(255, 255, 255, 0.7)' }}>
+            Device: {deviceProfile.deviceType}<br />
+            {controlMode === 'both' && 'Buttons + Swipe enabled'}
+            {controlMode === 'buttons' && 'Buttons only'}
+            {controlMode === 'swipe' && 'Swipe only'}
+          </div>
+        </div>
+      )}
+
+      {/* Portrait orientation hint for phones */}
+      {deviceProfile.deviceType === 'phone' && deviceProfile.isPortrait && gameState === 'playing' && (
+        <div
+          style={{
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            transform: 'translate(-50%, -50%)',
+            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+            color: 'white',
+            padding: '15px',
+            borderRadius: '8px',
+            fontSize: '14px',
+            textAlign: 'center',
+            fontFamily: 'Inter, sans-serif',
+            zIndex: 200,
+          }}
+        >
+          📱 Rotate to landscape for better experience
+        </div>
+      )}
+    </div>
+  );
+}

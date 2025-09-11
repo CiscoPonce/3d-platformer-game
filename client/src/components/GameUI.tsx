@@ -1,23 +1,9 @@
 import { useGame } from '../lib/stores/useGame';
-import { useState, useEffect } from 'react';
+import { useDeviceProfile } from '../hooks/use-device-profile';
 
 export default function GameUI() {
   const { gameState, score, collectiblesCollected, start, restart } = useGame();
-  const [isMobile, setIsMobile] = useState(false);
-  
-  useEffect(() => {
-    // Detect if user is on mobile device
-    const checkMobile = () => {
-      const userAgent = navigator.userAgent.toLowerCase();
-      const mobileKeywords = ['mobile', 'iphone', 'ipad', 'android', 'blackberry', 'nokia', 'opera mini', 'windows mobile', 'windows phone', 'iemobile'];
-      const isMobileDevice = mobileKeywords.some(keyword => userAgent.includes(keyword)) || window.innerWidth <= 768;
-      setIsMobile(isMobileDevice);
-    };
-    
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
-    return () => window.removeEventListener('resize', checkMobile);
-  }, []);
+  const deviceProfile = useDeviceProfile();
   
   return (
     <div style={{
@@ -91,7 +77,7 @@ export default function GameUI() {
             padding: '15px',
             borderRadius: '8px'
           }}>
-            {isMobile 
+            {deviceProfile.isTouch 
               ? 'Swipe up to jump over holes, swipe down to crawl under tunnels!' 
               : 'Use W/Up/Space to jump over holes, S/Down to crawl under tunnels!'
             }<br />
@@ -179,7 +165,7 @@ export default function GameUI() {
           borderRadius: '8px',
           fontFamily: 'Inter, sans-serif'
         }}>
-          {isMobile ? 'Swipe up to jump, down to crawl' : 'W/↑/Space to jump, S/↓ to crawl'}
+          {deviceProfile.isTouch ? 'Swipe up to jump, down to crawl' : 'W/↑/Space to jump, S/↓ to crawl'}
         </div>
       )}
     </div>
