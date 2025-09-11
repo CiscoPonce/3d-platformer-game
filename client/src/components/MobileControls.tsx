@@ -11,7 +11,14 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
   const deviceProfile = useDeviceProfile();
   const [settings, setSettings] = useState({ haptics: true, showSettings: false });
   const crawlTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const isCrawlingRef = useRef(false);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const playerStateRef = useRef(playerState);
+  
+  const MIN_SWIPE_DISTANCE = 50;
+  const MAX_HORIZONTAL_DISTANCE = 100;
+
+  // Keep playerStateRef in sync with current playerState
+  playerStateRef.current = playerState;
 
   // Don't render on desktop unless touch is available
   if (!deviceProfile.isTouch) return null;
@@ -31,7 +38,6 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
   const handleCrawlStart = () => {
     if (gameState === 'playing' && playerState === 'running') {
       crawl();
-      isCrawlingRef.current = true;
       if (settings.haptics && navigator.vibrate) {
         navigator.vibrate(100); // Longer vibration for crawl
       }
@@ -41,23 +47,96 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
         clearTimeout(crawlTimeoutRef.current);
       }
       crawlTimeoutRef.current = setTimeout(() => {
-        if (isCrawlingRef.current) {
+        if (playerStateRef.current === 'crawling') {
           stopCrawl();
-          isCrawlingRef.current = false;
         }
       }, 1500);
     }
   };
 
   const handleCrawlEnd = () => {
-    if (isCrawlingRef.current) {
+    if (playerState === 'crawling') {
       stopCrawl();
-      isCrawlingRef.current = false;
       if (crawlTimeoutRef.current) {
         clearTimeout(crawlTimeoutRef.current);
       }
     }
   };
+
+  // Helper function to check if touch is on a button element
+  const isTouchOnButton = (element: Element | null): boolean => {
+    while (element) {
+      if (element.tagName === 'BUTTON' || element.getAttribute('data-button') === 'true') {
+        return true;
+      }
+      element = element.parentElement;
+    }
+    return false;
+  };
+
+  // Swipe detection for when controlMode includes 'swipe'
+  const handleTouchStart = (e: TouchEvent) => {
+    if (gameState !== 'playing' || (controlMode !== 'swipe' && controlMode !== 'both')) return;
+    
+    // Ignore touches that start on buttons
+    if (isTouchOnButton(e.target as Element)) return;
+    
+    const touch = e.touches[0];
+    touchStartRef.current = {
+      x: touch.clientX,
+      y: touch.clientY
+    };
+  };
+  
+  const handleTouchEnd = (e: TouchEvent) => {
+    if (gameState !== 'playing' || !touchStartRef.current || (controlMode !== 'swipe' && controlMode !== 'both')) return;
+    
+    // Ignore touches that end on buttons
+    if (isTouchOnButton(e.target as Element)) {
+      touchStartRef.current = null;
+      return;
+    }
+    
+    const touch = e.changedTouches[0];
+    const deltaX = touch.clientX - touchStartRef.current.x;
+    const deltaY = touch.clientY - touchStartRef.current.y;
+    
+    // Check if it's a vertical swipe (not too much horizontal movement)
+    if (Math.abs(deltaX) > MAX_HORIZONTAL_DISTANCE) {
+      touchStartRef.current = null;
+      return;
+    }
+    
+    // Check if swipe distance is enough
+    if (Math.abs(deltaY) < MIN_SWIPE_DISTANCE) {
+      touchStartRef.current = null;
+      return;
+    }
+    
+    // Determine swipe direction and perform action
+    if (deltaY < 0 && playerStateRef.current === 'running') {
+      // Swipe up - jump
+      handleJump();
+    } else if (deltaY > 0 && playerStateRef.current === 'running') {
+      // Swipe down - start crawling
+      handleCrawlStart();
+    }
+    
+    touchStartRef.current = null;
+  };
+
+  // Setup window-level touch event listeners for swipe detection
+  useEffect(() => {
+    if (!deviceProfile.isTouch || (controlMode !== 'swipe' && controlMode !== 'both')) return;
+
+    window.addEventListener('touchstart', handleTouchStart, { passive: true });
+    window.addEventListener('touchend', handleTouchEnd, { passive: true });
+
+    return () => {
+      window.removeEventListener('touchstart', handleTouchStart);
+      window.removeEventListener('touchend', handleTouchEnd);
+    };
+  }, [gameState, controlMode, deviceProfile.isTouch]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -74,7 +153,7 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
     left: 0,
     width: '100%',
     height: '100%',
-    pointerEvents: gameState === 'playing' ? 'auto' : 'none',
+    pointerEvents: 'none',
     zIndex: 75,
     touchAction: 'none',
     ...(deviceProfile.safeAreaSupport && {
@@ -101,7 +180,7 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
     userSelect: 'none',
     cursor: 'pointer',
     transition: 'all 0.1s ease',
-    backdropFilter: 'blur(10px)',
+    ...(deviceProfile.deviceType !== 'phone' && { backdropFilter: 'blur(10px)' }),
   };
 
   const activeButtonStyle: React.CSSProperties = {
@@ -121,6 +200,7 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
               ...buttonBaseStyle,
               bottom: buttonGap,
               right: buttonGap,
+              pointerEvents: 'auto',
             }}
             onTouchStart={(e) => {
               e.preventDefault();
@@ -140,7 +220,8 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
               ...buttonBaseStyle,
               bottom: buttonGap,
               left: buttonGap,
-              ...(isCrawlingRef.current && activeButtonStyle),
+              pointerEvents: 'auto',
+              ...(playerState === 'crawling' && activeButtonStyle),
             }}
             onTouchStart={(e) => {
               e.preventDefault();
@@ -179,6 +260,7 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
             width: '48px',
             height: '48px',
             fontSize: '12px',
+            pointerEvents: 'auto',
           }}
           onTouchStart={(e) => {
             e.preventDefault();
@@ -206,8 +288,9 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
             borderRadius: '8px',
             fontSize: '14px',
             fontFamily: 'Inter, sans-serif',
-            backdropFilter: 'blur(10px)',
+            ...(deviceProfile.deviceType !== 'phone' && { backdropFilter: 'blur(10px)' }),
             border: '1px solid rgba(255, 255, 255, 0.2)',
+            pointerEvents: 'auto',
           }}
         >
           <div style={{ marginBottom: '10px' }}>
@@ -245,6 +328,7 @@ export default function MobileControls({ controlMode = 'both' }: MobileControlsP
             textAlign: 'center',
             fontFamily: 'Inter, sans-serif',
             zIndex: 200,
+            pointerEvents: 'auto',
           }}
         >
           📱 Rotate to landscape for better experience

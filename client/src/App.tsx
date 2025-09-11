@@ -4,7 +4,6 @@ import { Stats } from "@react-three/drei";
 import "@fontsource/inter";
 import Scene from "./components/Scene";
 import GameUI from "./components/GameUI";
-import TouchControls from "./components/TouchControls";
 import MobileControls from "./components/MobileControls";
 import { useDeviceProfile } from "./hooks/use-device-profile";
 
@@ -59,7 +58,7 @@ function App() {
           
           <Suspense fallback={null}>
             <Scene />
-            <Stats />
+            {deviceProfile.deviceType !== 'phone' && <Stats />}
           </Suspense>
         </Canvas>
       )}
@@ -67,8 +66,6 @@ function App() {
       {/* Game UI Overlay */}
       <GameUI />
       
-      {/* Touch Controls for Mobile */}
-      {deviceProfile.isTouch && <TouchControls />}
       
       {/* Enhanced Mobile Controls */}
       <MobileControls controlMode="both" />
