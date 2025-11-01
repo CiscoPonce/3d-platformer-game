@@ -1,7 +1,8 @@
 import { useRef, useEffect } from 'react';
-import { useFrame } from '@react-three/fiber';
-import { KeyboardControls, useKeyboardControls, useGLTF } from '@react-three/drei';
+import { useFrame, useLoader } from '@react-three/fiber';
+import { KeyboardControls, useKeyboardControls } from '@react-three/drei';
 import * as THREE from 'three';
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader';
 import { useGame } from '../lib/stores/useGame';
 
 // Helper function to find the ground level below the player
@@ -19,7 +20,7 @@ const getGroundY = (platforms: PlatformType[], playerX: number) => {
 
 export default function Player() {
   const groupRef = useRef<THREE.Group>(null);
-  const { scene } = useGLTF("/models/Geko.glb");
+  const obj = useLoader(OBJLoader, "/models/papagallo.obj");
   const {
     gameState,
     playerState,
@@ -137,7 +138,7 @@ export default function Player() {
 
   return (
     <group ref={groupRef}>
-      <primitive object={scene} scale={0.92} />
+      <primitive object={obj} scale={0.92} />
     </group>
   );
 }
