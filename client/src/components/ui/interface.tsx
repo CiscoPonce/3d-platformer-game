@@ -8,7 +8,7 @@ import { VolumeX, Volume2, RotateCw, Trophy } from "lucide-react";
 export function Interface() {
   const restart = useGame((state) => state.restart);
   const phase = useGame((state) => state.phase);
-  const { isMuted, toggleMute } = useAudio();
+  const { muted, toggleMute } = useAudio();
 
   // Handle clicks on the interface in the ready phase to start the game
   useEffect(() => {
@@ -35,9 +35,9 @@ export function Interface() {
           variant="outline"
           size="icon"
           onClick={toggleMute}
-          title={isMuted ? "Unmute" : "Mute"}
+          title={muted ? "Unmute" : "Mute"}
         >
-          {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+          {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
         </Button>
         
         <Button

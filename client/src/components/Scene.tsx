@@ -1,60 +1,167 @@
-import { useFrame, useThree } from "@react-three/fiber";
-import { useRef } from "react";
-import * as THREE from "three";
-import Lights from "./Lights";
-import Ground from "./Ground";
-import Background from "./Background";
-import { PlayerWithControls } from "./Player";
-import CollectibleSpawner from "./CollectibleSpawner";
-import { useGame } from "../lib/stores/useGame";
+import { useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
+import { PhysicsWorld } from './3D/PhysicsWorld';
+import { PlayerWithControls3D } from './3D/PlayerController';
+import { CameraController } from './3D/CameraController';
+import { WorldManager } from './World/WorldManager';
+import { PreludeWorld } from './World/PreludeWorld';
+import { Platform3D } from './World/Platform3D';
+import Lights from './Lights';
+import { useGame } from '../lib/stores/useGame';
+import { useWorld } from '../lib/stores/useWorld';
 
-export default function Scene() {
-  const sceneRef = useRef<THREE.Group>(null);
-  const { gameState, incrementScore, playerPosition } = useGame();
+function GameScene() {
+  const { gameState, incrementScore } = useGame();
+  const { currentPhase } = useWorld();
   const scoreTimerRef = useRef(0);
-  const { camera } = useThree();
 
-  useFrame((state, delta) => {
-    // Automatic scoring during gameplay
+  useFrame((_, delta) => {
     if (gameState === 'playing') {
       scoreTimerRef.current += delta;
-      if (scoreTimerRef.current >= 1) { // Award 1 point every second survived
+      if (scoreTimerRef.current >= 0.5) {
         incrementScore();
         scoreTimerRef.current = 0;
       }
-      
-      // Camera follows player for side-scrolling effect
-      // Keep camera centered on player's X position but maintain fixed Y and Z
-      const targetX = playerPosition.x;
-      camera.position.x = THREE.MathUtils.lerp(camera.position.x, targetX, 3 * delta);
-      camera.position.y = 4; // Fixed height
-      camera.position.z = 12; // Fixed distance behind for good view
-      camera.lookAt(targetX, 0, 0); // Look at center level for better view
     } else {
       scoreTimerRef.current = 0;
-      // Reset camera position when not playing
-      camera.position.set(-12, 4, 12);
-      camera.lookAt(-12, 0, 0);
     }
   });
 
   return (
-    <group ref={sceneRef}>
-      {/* Cyberpunk background cityscape */}
-      <Background />
+    <PhysicsWorld gravity={[0, -25, 0]}>
+      {/* Background is now handled in PreludeWorld for prelude phase */}
+      {currentPhase !== 'prelude' && <Background />}
       
-      {/* Lighting setup */}
       <Lights />
       
-      {/* Ground plane for the endless runner */}
-      <Ground />
+      {/* Render world based on current phase */}
+      {currentPhase === 'prelude' && <PreludeWorld />}
+      {currentPhase === 'climbing' && <WorldManager />}
+      {currentPhase === 'summit' && <SummitScene />}
       
+      <PlayerWithControls3D />
+      <CameraController 
+        distance={currentPhase === 'prelude' ? 14 : 10} 
+        height={currentPhase === 'prelude' ? 8 : 5} 
+        smoothing={0.08} 
+      />
+    </PhysicsWorld>
+  );
+}
+
+function Background() {
+  return (
+    <>
+      {/* Sky sphere */}
+      <mesh scale={[-1, 1, 1]}>
+        <sphereGeometry args={[500, 32, 32]} />
+        <meshBasicMaterial color="#0a0a20" side={THREE.BackSide} />
+      </mesh>
       
-      {/* Player character */}
-      <PlayerWithControls />
+      {/* Stars */}
+      <Stars />
       
-      {/* Collectible spawning system */}
-      <CollectibleSpawner />
+      {/* Distant mountains silhouette */}
+      <group position={[0, 0, -200]}>
+        <mesh position={[-100, 20, 0]}>
+          <coneGeometry args={[60, 80, 8]} />
+          <meshBasicMaterial color="#1a1a2e" />
+        </mesh>
+        <mesh position={[0, 30, -20]}>
+          <coneGeometry args={[80, 100, 8]} />
+          <meshBasicMaterial color="#0f0f1e" />
+        </mesh>
+        <mesh position={[100, 15, 0]}>
+          <coneGeometry args={[50, 70, 8]} />
+          <meshBasicMaterial color="#1a1a2e" />
+        </mesh>
+      </group>
+    </>
+  );
+}
+
+function Stars() {
+  const starCount = 1000;
+  const positions = new Float32Array(starCount * 3);
+  
+  for (let i = 0; i < starCount; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(Math.random() * 2 - 1);
+    const radius = 400 + Math.random() * 50;
+    
+    positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
+    positions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
+    positions[i * 3 + 2] = radius * Math.cos(phi);
+  }
+  
+  return (
+    <points>
+      <bufferGeometry>
+        <bufferAttribute
+          attach="attributes-position"
+          count={starCount}
+          array={positions}
+          itemSize={3}
+        />
+      </bufferGeometry>
+      <pointsMaterial
+        size={1.5}
+        color="#ffffff"
+        transparent
+        opacity={0.8}
+        sizeAttenuation
+      />
+    </points>
+  );
+}
+
+function SummitScene() {
+  return (
+    <group name="summit-scene">
+      {/* Victory platform */}
+      <Platform3D position={[0, 205, 0]} size={[15, 1, 15]} color="#ffdd59" />
+      
+      {/* Flag pole */}
+      <mesh position={[0, 210, 0]}>
+        <cylinderGeometry args={[0.2, 0.2, 10]} />
+        <meshStandardMaterial 
+          color="#ffdd59"
+          emissive="#ffdd59"
+          emissiveIntensity={1}
+        />
+      </mesh>
+      
+      {/* Flag */}
+      <mesh position={[0, 213, 1]} rotation={[0, 0, 0]}>
+        <planeGeometry args={[3, 2]} />
+        <meshStandardMaterial 
+          color="#ff0080"
+          emissive="#ff0080"
+          emissiveIntensity={0.5}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+      
+      {/* Victory lights */}
+      <pointLight position={[0, 210, 0]} intensity={3} color="#ffdd59" distance={30} />
+      <pointLight position={[5, 208, 5]} intensity={1.5} color="#00ffff" distance={20} />
+      <pointLight position={[-5, 208, -5]} intensity={1.5} color="#ff0080" distance={20} />
     </group>
   );
+}
+
+function WaitingScene() {
+  return (
+    <PhysicsWorld>
+      <Lights />
+      <Platform3D position={[0, -0.5, 0]} size={[10, 1, 10]} color="#3a3a4a" />
+    </PhysicsWorld>
+  );
+}
+
+export default function Scene() {
+  const { gameState } = useGame();
+
+  return gameState === 'playing' ? <GameScene /> : <WaitingScene />;
 }

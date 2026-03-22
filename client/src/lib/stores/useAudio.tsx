@@ -1,74 +1,124 @@
-import { create } from "zustand";
+import { create } from 'zustand';
+import { Howl } from 'howler';
 
 interface AudioState {
-  backgroundMusic: HTMLAudioElement | null;
-  hitSound: HTMLAudioElement | null;
-  successSound: HTMLAudioElement | null;
-  isMuted: boolean;
-  
-  // Setter functions
-  setBackgroundMusic: (music: HTMLAudioElement) => void;
-  setHitSound: (sound: HTMLAudioElement) => void;
-  setSuccessSound: (sound: HTMLAudioElement) => void;
-  
-  // Control functions
+  sounds: { [key: string]: Howl };
+  muted: boolean;
+  initialized: boolean;
+  bgmPlaying: boolean;
+  init: () => void;
+  play: (soundName: string, volume?: number) => void;
+  playBGM: () => void;
+  stopBGM: () => void;
   toggleMute: () => void;
-  playHit: () => void;
-  playSuccess: () => void;
+  cleanup: () => void;
 }
 
 export const useAudio = create<AudioState>((set, get) => ({
-  backgroundMusic: null,
-  hitSound: null,
-  successSound: null,
-  isMuted: true, // Start muted by default
+  sounds: {},
+  muted: false,
+  initialized: false,
+  bgmPlaying: false,
   
-  setBackgroundMusic: (music) => set({ backgroundMusic: music }),
-  setHitSound: (sound) => set({ hitSound: sound }),
-  setSuccessSound: (sound) => set({ successSound: sound }),
+  init: () => {
+    const state = get();
+    if (state.initialized) return;
+    
+    try {
+      const sounds = {
+        jump: new Howl({ 
+          src: ['/sounds/success.mp3'], 
+          volume: 0.3,
+          preload: true 
+        }),
+        collect: new Howl({ 
+          src: ['/sounds/success.mp3'], 
+          volume: 0.4,
+          preload: true 
+        }),
+        hit: new Howl({ 
+          src: ['/sounds/hit.mp3'], 
+          volume: 0.3,
+          preload: true 
+        }),
+        bgm: new Howl({ 
+          src: ['/sounds/background.mp3'], 
+          volume: 0.2, 
+          loop: true,
+          preload: true 
+        }),
+      };
+      
+      set({ sounds, initialized: true });
+      console.log('🔊 Audio system initialized');
+    } catch (error) {
+      console.error('Failed to initialize audio:', error);
+    }
+  },
+  
+  play: (soundName, volume) => {
+    const { sounds, muted, initialized } = get();
+    if (!initialized || muted || !sounds[soundName]) return;
+    
+    try {
+      const sound = sounds[soundName];
+      if (volume !== undefined) {
+        sound.volume(volume);
+      }
+      sound.play();
+    } catch (error) {
+      console.error(`Failed to play sound ${soundName}:`, error);
+    }
+  },
+  
+  playBGM: () => {
+    const { sounds, muted, initialized, bgmPlaying } = get();
+    if (!initialized || muted || bgmPlaying || !sounds.bgm) return;
+    
+    try {
+      sounds.bgm.play();
+      set({ bgmPlaying: true });
+    } catch (error) {
+      console.error('Failed to play BGM:', error);
+    }
+  },
+  
+  stopBGM: () => {
+    const { sounds, initialized } = get();
+    if (!initialized || !sounds.bgm) return;
+    
+    try {
+      sounds.bgm.stop();
+      set({ bgmPlaying: false });
+    } catch (error) {
+      console.error('Failed to stop BGM:', error);
+    }
+  },
   
   toggleMute: () => {
-    const { isMuted } = get();
-    const newMutedState = !isMuted;
+    const { muted, sounds, bgmPlaying } = get();
+    const newMuted = !muted;
     
-    // Just update the muted state
-    set({ isMuted: newMutedState });
+    set({ muted: newMuted });
     
-    // Log the change
-    console.log(`Sound ${newMutedState ? 'muted' : 'unmuted'}`);
-  },
-  
-  playHit: () => {
-    const { hitSound, isMuted } = get();
-    if (hitSound) {
-      // If sound is muted, don't play anything
-      if (isMuted) {
-        console.log("Hit sound skipped (muted)");
-        return;
-      }
-      
-      // Clone the sound to allow overlapping playback
-      const soundClone = hitSound.cloneNode() as HTMLAudioElement;
-      soundClone.volume = 0.3;
-      soundClone.play().catch(error => {
-        console.log("Hit sound play prevented:", error);
-      });
+    // Mute/unmute all sounds
+    Object.values(sounds).forEach(sound => {
+      sound.mute(newMuted);
+    });
+    
+    // Handle BGM
+    if (newMuted && bgmPlaying) {
+      sounds.bgm?.pause();
+    } else if (!newMuted && bgmPlaying) {
+      sounds.bgm?.play();
     }
   },
   
-  playSuccess: () => {
-    const { successSound, isMuted } = get();
-    if (successSound) {
-      // If sound is muted, don't play anything
-      if (isMuted) {
-        console.log("Success sound skipped (muted)");
-        return;
-      }
-      
-      successSound.currentTime = 0;
-      successSound.play().catch(error => {
-        console.log("Success sound play prevented:", error);
-      });
-    }
-  }
+  cleanup: () => {
+    const { sounds } = get();
+    Object.values(sounds).forEach(sound => {
+      sound.unload();
+    });
+    set({ sounds: {}, initialized: false, bgmPlaying: false });
+  },
 }));

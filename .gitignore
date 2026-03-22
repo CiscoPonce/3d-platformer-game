@@ -1,3 +1,124 @@
-node_modules
-node_modules
-node_modules
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Testing
+coverage/
+
+# Production
+build/
+dist/
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Temporary files
+*.tmp
+*.temp
+
+# Blender files (keep only essential models)
+*.blend
+*.blend1
+*.blend2
+*.fbx
+*.obj
+*.mtl
+
+# Documentation (keep only README)
+ANIMATION_*.md
+BLENDER_*.md
+CIRCUIT_*.md
+CITY_*.md
+COLLISION_*.md
+DETAILED_*.md
+ELEMENT_*.md
+FINAL_*.md
+FIX_*.md
+GAME_*.md
+IMPLEMENTATION_*.md
+IMPORT_*.md
+IMPROVEMENTS_*.md
+INSTALL_*.md
+LAYOUT_*.md
+MIXAMO_*.md
+PAPAGALLO_*.md
+PAPAGAYO_*.md
+PERFORMANCE_*.md
+POSITIONING_*.md
+PRELUDE_*.md
+PROJECT_*.md
+QUICK_*.md
+SPAWN_*.md
+STAGE_*.md
+TEST_*.md
+UNITY_*.md
+VISUAL_*.md
+
+# Images (keep only essential game assets)
+*.png
+*.jpg
+*.jpeg
+*.svg
+!client/public/**/*.png
+!client/public/**/*.jpg
+!client/public/**/*.jpeg
+
+# Replit specific
+.replit
+replit.md
+
+# Agent/AI specific
+.agents/
+.amazonq/
+.kiro/
+.local/
+skills-lock.json
+
+# Temporary exports
+exports/
+lods/
+task1/
+task2/
+
+# Build artifacts
+*.glb.import
+*.gltf.import
+
+# Scripts
+scale-gltf.js
+
+# Config (keep essential ones)
+drizzle.config.ts
+postcss.config.js
+
+# Other
+Geko.glb
+papagallo.jpeg
+goal.png
+test_game.png
+currently_overheadmap.svg
+newproposal.svg
+prelude_worls.tsx

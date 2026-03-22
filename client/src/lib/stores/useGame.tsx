@@ -2,54 +2,47 @@ import { create } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
 
 export type GamePhase = "ready" | "playing" | "ended";
-export type PlayerState = "running" | "jumping" | "crawling" | "falling";
-export type ObstacleType = "hole" | "tunnel";
-
-interface Obstacle {
-  id: string;
-  type: ObstacleType;
-  xPosition: number;
-  yPosition: number;
-}
+export type PlayerState = "idle" | "running" | "jumping" | "falling";
 
 interface GameState {
   phase: GamePhase;
   gameState: 'ready' | 'playing' | 'gameOver';
   score: number;
-  collectiblesCollected: number; // Add collectibles counter
+  highScore: number;
+  collectiblesCollected: number;
+  health: number;
+  maxHealth: number;
   playerState: PlayerState;
   playerPosition: { x: number; y: number; z: number };
   playerVelocity: { x: number; y: number; z: number };
-  obstacles: Obstacle[];
-  platforms: any[]; // Add platforms to the game state
-  collectibles: any[]; // Add collectibles to the game state
+  playerRotation: number;
   gameSpeed: number;
-  
-  // Actions
+  distance: number;
+  combo: number;
+  currentBiome: string;
+  cameraMode: 'third-person' | 'first-person';
+  isPaused: boolean;
+
   start: () => void;
   restart: () => void;
   end: () => void;
+  pause: () => void;
+  resume: () => void;
   setGameState: (state: 'ready' | 'playing' | 'gameOver') => void;
-  incrementScore: () => void;
-  incrementCollectibles: () => void; // Action to increment collectibles counter
-  resetGame: () => void;
+  incrementScore: (amount?: number) => void;
+  incrementCollectibles: () => void;
+  incrementDistance: () => void;
   setPlayerState: (state: PlayerState) => void;
   setPlayerPosition: (position: { x: number; y: number; z: number }) => void;
   setPlayerVelocity: (velocity: { x: number; y: number; z: number }) => void;
-  jump: () => void;
-  crawl: () => void;
-  stopCrawl: () => void;
-  addObstacle: (obstacle: Obstacle) => void;
-  removeObstacle: (id: string) => void;
-  clearObstacles: () => void;
+  setPlayerRotation: (rotation: number) => void;
+  takeDamage: (amount: number) => void;
+  heal: (amount: number) => void;
   gameOver: () => void;
-  increaseSpeed: () => void;
-  addPlatform: (platform: any) => void; // Action to add a platform
-  removePlatform: (id: string) => void; // Action to remove a platform
-  clearPlatforms: () => void; // Action to clear all platforms
-  addCollectible: (collectible: any) => void; // Action to add a collectible
-  removeCollectible: (id: string) => void; // Action to remove a collectible
-  clearCollectibles: () => void; // Action to clear all collectibles
+  setHighScore: (score: number) => void;
+  setCameraMode: (mode: 'third-person' | 'first-person') => void;
+  setBiome: (biome: string) => void;
+  resetCombo: () => void;
 }
 
 export const useGame = create<GameState>()(
@@ -57,145 +50,122 @@ export const useGame = create<GameState>()(
     phase: "ready",
     gameState: 'ready',
     score: 0,
+    highScore: 0,
     collectiblesCollected: 0,
-    playerState: "running",
-    playerPosition: { x: -12, y: -1.2, z: 0 }, // Start further left for forward movement, adjusted for new ground
+    health: 100,
+    maxHealth: 100,
+    playerState: "idle",
+    playerPosition: { x: 0, y: 2, z: 110 },
     playerVelocity: { x: 0, y: 0, z: 0 },
-    obstacles: [],
-    platforms: [], // Initialize platforms as an empty array
-    collectibles: [], // Initialize collectibles as an empty array
+    playerRotation: 0,
     gameSpeed: 1,
-    
+    distance: 0,
+    combo: 0,
+    currentBiome: 'cyberpunk',
+    cameraMode: 'third-person',
+    isPaused: false,
+
     start: () => {
       set((state) => {
-        // Only transition from ready to playing
         if (state.phase === "ready") {
-          return { phase: "playing", gameState: 'playing' };
+          return { 
+            phase: "playing", 
+            gameState: 'playing',
+            playerPosition: { x: 0, y: 2, z: 110 },
+            playerVelocity: { x: 0, y: 0, z: 0 },
+            health: 100,
+            score: 0,
+            collectiblesCollected: 0,
+            distance: 0,
+            combo: 0
+          };
         }
         return {};
       });
     },
-    
+
     restart: () => {
-      set(() => ({ 
+      set({
         phase: "ready",
         gameState: 'ready',
         score: 0,
         collectiblesCollected: 0,
-        playerState: "running",
-        playerPosition: { x: -12, y: -1.2, z: 0 },
+        playerState: "idle",
+        playerPosition: { x: 0, y: 2, z: 110 },
         playerVelocity: { x: 0, y: 0, z: 0 },
-        obstacles: [],
-        platforms: [], // Clear platforms on restart
-        collectibles: [], // Clear collectibles on restart
-        gameSpeed: 1
-      }));
+        health: 100,
+        gameSpeed: 1,
+        distance: 0,
+        combo: 0,
+        isPaused: false
+      });
     },
-    
+
     end: () => {
       set((state) => {
-        // Only transition from playing to ended
         if (state.phase === "playing") {
           return { phase: "ended", gameState: 'gameOver' };
         }
         return {};
       });
     },
-    
+
+    pause: () => set({ isPaused: true }),
+    resume: () => set({ isPaused: false }),
+
     setGameState: (gameState) => set({ gameState }),
-    
-    incrementScore: () => set((state) => ({ 
-      score: state.score + 1 
+
+    incrementScore: (amount = 1) => set((state) => ({
+      score: state.score + amount
     })),
 
-    incrementCollectibles: () => set((state) => ({ 
-      collectiblesCollected: state.collectiblesCollected + 1 
+    incrementCollectibles: () => set((state) => ({
+      collectiblesCollected: state.collectiblesCollected + 1,
+      score: state.score + 10 + state.combo * 5,
+      combo: state.combo + 1
     })),
-    
-    resetGame: () => set({ 
-      phase: 'ready', 
-      gameState: 'ready', 
-      score: 0, 
-      playerState: "running",
-      playerPosition: { x: -8, y: 0.6, z: 0 },
-      playerVelocity: { x: 0, y: 0, z: 0 },
-      obstacles: [],
-      gameSpeed: 1
-    }),
-    
+
+    incrementDistance: () => set((state) => ({
+      distance: state.distance + 1
+    })),
+
     setPlayerState: (playerState) => set({ playerState }),
     setPlayerPosition: (playerPosition) => set({ playerPosition }),
     setPlayerVelocity: (playerVelocity) => set({ playerVelocity }),
-    
-    jump: () => {
-      set((state) => {
-        if (state.playerState === "running" && state.gameState === "playing") {
-          return {
-            playerState: "jumping",
-            playerVelocity: { ...state.playerVelocity, y: 8 } // Jump velocity
-          };
-        }
-        return {};
-      });
-    },
-    
-    crawl: () => {
-      set((state) => {
-        if (state.playerState === "running" && state.gameState === "playing") {
-          return { playerState: "crawling" };
-        }
-        return {};
-      });
-    },
-    
-    stopCrawl: () => {
-      set((state) => {
-        if (state.playerState === "crawling") {
-          return { playerState: "running" };
-        }
-        return {};
-      });
-    },
-    
-    addObstacle: (obstacle) => set((state) => ({ 
-      obstacles: [...state.obstacles, obstacle] 
-    })),
-    
-    removeObstacle: (id) => set((state) => ({ 
-      obstacles: state.obstacles.filter(obs => obs.id !== id) 
-    })),
-    
-    clearObstacles: () => set({ obstacles: [] }),
-    
-    gameOver: () => set({ 
-      gameState: 'gameOver', 
-      phase: 'ended' 
+    setPlayerRotation: (playerRotation) => set({ playerRotation }),
+
+    takeDamage: (amount) => set((state) => {
+      const newHealth = Math.max(0, state.health - amount);
+      if (newHealth <= 0) {
+        return { 
+          health: 0, 
+          gameState: 'gameOver', 
+          phase: 'ended',
+          highScore: Math.max(state.highScore, state.score)
+        };
+      }
+      return { health: newHealth };
     }),
-    
-    increaseSpeed: () => set((state) => ({ 
-      gameSpeed: Math.min(state.gameSpeed + 0.1, 3) 
-    })),
-    
-    // Platform actions
-    addPlatform: (platform) => set((state) => ({ 
-      platforms: [...state.platforms, platform] 
-    })),
-    
-    removePlatform: (id) => set((state) => ({ 
-      platforms: state.platforms.filter(p => p.id !== id) 
-    })),
-    
-    clearPlatforms: () => set({ platforms: [] }),
 
-    // Collectible actions
-    addCollectible: (collectible) => set((state) => ({ 
-      collectibles: [...state.collectibles, collectible] 
+    heal: (amount) => set((state) => ({
+      health: Math.min(state.maxHealth, state.health + amount)
     })),
 
-    removeCollectible: (id) => set((state) => ({ 
-      collectibles: state.collectibles.filter(c => c.id !== id) 
-    })),
+    gameOver: () => {
+      const state = get();
+      set({
+        gameState: 'gameOver',
+        phase: 'ended',
+        highScore: Math.max(state.highScore, state.score)
+      });
+    },
 
-    clearCollectibles: () => set({ collectibles: [] }),
+    setHighScore: (score) => set({ highScore: score }),
+    
+    setCameraMode: (mode) => set({ cameraMode: mode }),
+    
+    setBiome: (biome) => set({ currentBiome: biome }),
+    
+    resetCombo: () => set({ combo: 0 }),
   }))
 );
